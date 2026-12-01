@@ -1,0 +1,74 @@
+// ==UserScript==
+// @name         xdDisabler
+// @namespace    http://tampermonkey.net/
+// @version      1.0
+// @match        *://*.vseosvita.ua/*
+// @run-at       document-start
+// @grant        none
+// ==/UserScript==
+
+try {
+  const s = Function.prototype.toString, m = new WeakMap(), n = (f, k) => {
+    const name = k ? k : (f && f.name ? f.name : '');
+    m.set(f, `function ${name}() { [native code] }`);
+    return f;
+  };
+  Function.prototype.toString = n(function () {
+    return typeof this === 'function' && m.has(this) ? m.get(this) : s.apply(this, arguments);
+  }, 'toString');
+
+  const g = (p, k, fn) => {
+    try { Object.defineProperty(p, k, { get: n(fn, `get ${k}`), configurable: true, enumerable: true }); } catch (e) {}
+  };
+
+  const a = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = n(function (t, l, o) {
+    if (t === 'visibilitychange' || t === 'webkitvisibilitychange') return;
+    if ((t === 'blur'  t === 'focus'  t === 'focusout'  t === 'focusin') && (this === window  this === document)) return;
+    if (typeof l === 'function' && (t === 'blur'  t === 'focus'  t === 'focusout' || t === 'focusin')) {
+      const w = function (e) { if (e && e.isTrusted === false) return; return l.call(this, e); };
+      return a.call(this, t, w, o);
+    }
+    return a.call(this, t, l, o);
+  }, 'addEventListener');
+
+  ['contextmenu', 'copy', 'cut'].forEach(t => {
+    try { window.addEventListener(t, e => { e.stopImmediatePropagation(); }, true); } catch (e) {}
+  });
+
+  const k = (e) => {
+    try {
+      const c = (e.key ? e.key : '').toLowerCase();
+      const d = c === 'f12'  (e.ctrlKey && e.shiftKey && ['i', 'j', 'c', 'k'].includes(c))  (e.ctrlKey && c === 'u');
+      if (e.key === 'PrintScreen' || d) e.stopImmediatePropagation();
+    } catch (e) {}
+  };
+  window.addEventListener('keydown', k, true);
+  window.addEventListener('keyup', k, true);
+
+  g(Document.prototype, 'visibilityState', () => 'visible');
+  g(Document.prototype, 'hidden', () => false);
+
+  try {
+    Object.defineProperty(window, 'onblur', { set: () => {}, configurable: true });
+    Object.defineProperty(window, 'onfocus', { set: () => {}, configurable: true });
+  } catch (e) {}
+
+  try { Document.prototype.hasFocus = n(() => true, 'hasFocus'); } catch (e) {}
+
+  g(Document.prototype, 'fullscreenEnabled', () => false);
+  g(Document.prototype, 'fullscreenElement', () => null);
+
+  const nf = n(() => Promise.resolve(), 'requestFullscreen'),
+    nx = n(() => Promise.resolve(), 'exitFullscreen');
+  ['requestFullscreen', 'webkitRequestFullscreen', 'mozRequestFullScreen', 'msRequestFullscreen'].forEach(x => {
+    try { if (Element.prototype[x]) Element.prototype[x] = nf; } catch (e) {}
+  });
+  ['exitFullscreen', 'webkitExitFullscreen', 'mozCancelFullScreen', 'msExitFullscreen'].forEach(x => {
+    try { if (Document.prototype[x]) Document.prototype[x] = nx; } catch (e) {}
+  });
+
+  g(Document.prototype, 'pictureInPictureElement', () => null);
+
+  try { Object.defineProperty(Navigator.prototype, 'webdriver', { get: n(() => false, 'get webdriver'), configurable: true }); } catch (e) {}
+} catch (e) {}
